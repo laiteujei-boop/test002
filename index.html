@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 플립북</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(135deg, #f7f8fa 0%, #eceef2 55%, #f1f2f5 100%);
+    font-family:'Pretendard','Noto Sans KR',sans-serif;color:#333844;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:26px 16px 34px;position:relative;
+  }
+  .back-link{
+    position:absolute;top:22px;left:24px;
+    color:#8b93a3;font-size:12.5px;text-decoration:none;font-weight:600;
+    display:flex;align-items:center;gap:5px;
+  }
+  .back-link:hover{color:#2c313c;}
+
+  .hdr-sub{
+    font-size:11.5px;color:#9aa2b1;letter-spacing:.18em;font-weight:700;
+    text-align:center;margin-bottom:8px;text-transform:uppercase;
+  }
+  .hdr-title{font-size:19px;font-weight:800;color:#2c313c;text-align:center;margin-bottom:40px;}
+
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;width:100%;}
+
+  .zoom-viewport{
+    position:relative;
+    height:min(560px,66vh);
+    aspect-ratio:var(--ar,0.707);
+    overflow:hidden;
+    touch-action:none;
+    transition:aspect-ratio .35s ease;
+  }
+  .stage{
+    position:relative;width:100%;height:100%;
+    perspective:2400px;
+    filter:drop-shadow(0 16px 38px rgba(30,34,48,.16)) drop-shadow(0 2px 8px rgba(30,34,48,.08));
+    transform-origin:center center;
+    transition:transform .15s ease-out;
+    cursor:grab;
+  }
+  .stage.dragging{cursor:grabbing;transition:none;}
+
+  .page-layer{
+    position:absolute;inset:0;overflow:hidden;z-index:1;
+    background-size:cover;background-position:center;background-color:#ffffff;
+  }
+  .page-layer.half{inset:auto;top:0;bottom:0;width:50%;}
+  .page-layer.half.left{left:0;}
+  .page-layer.half.right{right:0;}
+
+  .flip-leaf{
+    display:none;
+    position:absolute;top:0;bottom:0;z-index:5;
+    transform-style:preserve-3d;
+  }
+  .leaf-face{
+    position:absolute;inset:0;overflow:hidden;
+    background-size:cover;background-position:center;background-color:#ffffff;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  }
+  .leaf-face.back{transform:rotateY(180deg);}
+  .flip-shade{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;opacity:0;}
+  .spine-shadow{
+    position:absolute;top:0;bottom:0;left:50%;width:70px;margin-left:-35px;z-index:3;
+    background:linear-gradient(to right, rgba(20,20,30,0) 0%, rgba(20,20,30,.14) 50%, rgba(20,20,30,0) 100%);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .spine-shadow.on{opacity:1;}
+
+  .corner-zone{position:absolute;top:0;bottom:0;width:32%;z-index:8;cursor:pointer;}
+  .corner-zone.left{left:0;}
+  .corner-zone.right{right:0;}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap;}
+  .ctl-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:36px;height:36px;border-radius:50%;font-size:15px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .ctl-btn:hover:not(:disabled){border-color:#c7ccd8;color:#1c2230;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .ctl-btn:disabled{opacity:.28;cursor:default;}
+  .page-count{font-size:12.5px;color:#7d8494;font-weight:700;min-width:78px;text-align:center;}
+  .zoom-pct{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font-size:11.5px;font-weight:700;padding:0 13px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;cursor:pointer;min-width:50px;justify-content:center;
+  }
+  .zoom-pct:hover{border-color:#c7ccd8;color:#1c2230;}
+  .divider{width:1px;height:20px;background:#d8dbe2;}
+
+  .hint{font-size:11px;color:#a7acb8;margin-top:16px;text-align:center;max-width:560px;line-height:1.7;}
+
+  .zoom-viewport.zoomed{
+    position:fixed;inset:0;width:100vw;height:100vh;z-index:300;
+    aspect-ratio:auto;
+    background:rgba(241,242,245,.97);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;padding:52px;
+    transition:none;
+  }
+  .zoom-viewport.zoomed .stage{
+    width:auto;height:auto;max-width:100%;max-height:100%;
+    aspect-ratio:var(--ar,0.707);
+  }
+  body.is-zoomed{overflow:hidden;}
+  .zoom-exit{
+    display:none;position:fixed;top:22px;right:24px;z-index:301;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;
+    box-shadow:0 3px 10px rgba(20,24,36,.14);
+    align-items:center;justify-content:center;transition:all .15s;
+  }
+  .zoom-exit:hover{border-color:#c7ccd8;color:#1c2230;}
+  body.is-zoomed .zoom-exit{display:flex;}
+
+  /* ── 기본 틀 추가분: 재료 고르기 화면 · 글/그림 쪽 · 좁은 화면 ── */
+  .zoom-viewport{height:min(560px,66vh,calc((100vw - 32px) / var(--ar,0.707)));}
+  .pg-html{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#ffffff;}
+  .book-hidden{display:none !important;}
+  .start-panel{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);border-radius:22px;
+    box-shadow:0 16px 38px rgba(30,34,48,.10),0 2px 8px rgba(30,34,48,.06);
+    padding:34px 30px;width:min(460px,100%);text-align:center;
+    display:flex;flex-direction:column;gap:16px;align-items:center;
+  }
+  .start-panel.drag{border-color:#9aa2b1;box-shadow:0 0 0 4px rgba(154,162,177,.18),0 16px 38px rgba(30,34,48,.10);}
+  .start-panel h2{font-size:17px;font-weight:800;color:#2c313c;}
+  .start-panel p{font-size:12.5px;color:#8b93a3;line-height:1.7;}
+  .start-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .start-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.10);color:#2c313c;
+    font:inherit;font-size:13.5px;font-weight:700;padding:0 18px;height:42px;border-radius:21px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);transition:all .15s;
+  }
+  .start-btn:hover{border-color:#c7ccd8;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .start-prog{font-size:12.5px;color:#5b6270;font-weight:700;min-height:20px;}
+</style>
+</head>
+<body>
+
+  <a id="back-link" class="back-link" href="#" style="display:none">← 돌아가기</a>
+
+  <div id="hdr-sub" class="hdr-sub"></div>
+  <div id="hdr-title" class="hdr-title"></div>
+
+  <div class="stage-wrap">
+    <div id="start-panel" class="start-panel book-hidden">
+      <h2>책을 펼칠 재료를 골라 주세요</h2>
+      <div class="start-btns">
+        <button class="start-btn" id="pick-pdf" type="button">📂 PDF 열기</button>
+        <button class="start-btn" id="pick-photos" type="button">🖼️ 사진 고르기</button>
+        <button class="start-btn" id="pick-sample" type="button">👀 예시 책 보기</button>
+      </div>
+      <p>PDF나 사진을 이 상자에 끌어다 놓아도 돼요.<br>파일은 서버로 보내지 않고 이 브라우저 안에서만 써요.</p>
+      <div id="start-prog" class="start-prog"></div>
+      <input id="file-pdf" type="file" accept="application/pdf" hidden>
+      <input id="file-photos" type="file" accept="image/*" multiple hidden>
+    </div>
+    <button id="zoom-exit" class="zoom-exit" title="확대 닫기">✕</button>
+    <div id="zoom-viewport" class="zoom-viewport book-hidden">
+      <div id="stage" class="stage">
+        <div id="slot-cover" class="page-layer"></div>
+        <div id="slot-left" class="page-layer half left"></div>
+        <div id="slot-right" class="page-layer half right"></div>
+        <div id="flip-leaf" class="flip-leaf">
+          <div id="leaf-front" class="leaf-face"></div>
+          <div id="leaf-back" class="leaf-face back"></div>
+        </div>
+        <div id="flip-shade" class="flip-shade"></div>
+        <div id="spine-shadow" class="spine-shadow"></div>
+        <div id="zone-prev" class="corner-zone left"></div>
+        <div id="zone-next" class="corner-zone right"></div>
+      </div>
+    </div>
+
+    <div id="controls" class="controls book-hidden">
+      <button id="btn-prev" class="ctl-btn">‹</button>
+      <div id="page-count" class="page-count">표지 1 / 1</div>
+      <button id="btn-next" class="ctl-btn">›</button>
+      <div class="divider"></div>
+      <button id="btn-zoom-out" class="ctl-btn">−</button>
+      <div id="zoom-pct" class="zoom-pct" title="클릭하면 100%로 초기화">100%</div>
+      <button id="btn-zoom-in" class="ctl-btn">+</button>
+    </div>
+    <div id="hint" class="hint book-hidden">좌우 가장자리 클릭 · 버튼 · 방향키(← →)로 한 장씩 넘기기 &nbsp;·&nbsp; 휠/핀치/+ − 로 확대·축소 &nbsp;·&nbsp; 태블릿은 밀어서 넘기기 &nbsp;·&nbsp; 확대 중에는 드래그로 이동</div>
+  </div>
+
+<script>
+// ✏️ ===== 여기부터 바꿔도 돼요 =====
+const BOOK = {
+  sub: "우리가 만든 그림책",        // 책 위 작은 회색 라벨
+  title: "고양이 반장의 하루",      // 책 위 굵은 제목
+  back: "", backLabel: "돌아가기",   // 돌아가기 링크 주소 (없으면 비워 두기)
+  pdf: "book.pdf",                 // 배포 후 같은 폴더에 이 PDF가 있으면 자동으로 열려요
+  photos: [],                      // 배포 후 같은 폴더의 사진 이름 목록: ["photo1.jpg", "photo2.jpg"]
+  pageW: 600, pageH: 848           // 글·그림 쪽(html)의 기준 크기(px). 이 크기에 맞춰 디자인하세요.
+};
+
+// 글·그림 쪽: 쪽 순서대로 { html: "..." }. 첫 번째가 표지예요. 비워 두면 'PDF 열기 / 사진 고르기' 화면이 나와요.
+const PAGES_HTML = [
+  // ── 1쪽: 표지 (단독) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(165deg,#fff6e6 0%,#fde8c8 55%,#f7d6ae 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3525;overflow:hidden;">
+        <!-- 배경 햇살 원형 도형 -->
+        <div style="position:absolute;top:-90px;right:-80px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(255,214,120,0.45) 0%,rgba(255,214,120,0) 70%);"></div>
+        <div style="position:absolute;bottom:-60px;left:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(244,162,97,0.22) 0%,rgba(244,162,97,0) 70%);"></div>
+
+        <!-- 동화책 안쪽 테두리 프레임 -->
+        <div style="position:absolute;inset:28px;border:3px solid #d9a875;border-radius:26px;pointer-events:none;"></div>
+        <div style="position:absolute;inset:38px;border:1.5px dashed rgba(186,127,73,0.55);border-radius:18px;pointer-events:none;"></div>
+
+        <!-- 상단 시리즈 라벨 -->
+        <div style="position:relative;z-index:2;text-align:center;padding-top:78px;">
+          <span style="display:inline-block;background:#fffaf0;border:1.5px solid #e2b887;color:#9c6639;font-size:16px;font-weight:700;letter-spacing:3px;padding:8px 22px;border-radius:999px;">우리 동네 따뜻한 그림책</span>
+        </div>
+
+        <!-- 책 제목 -->
+        <div style="position:relative;z-index:2;text-align:center;margin-top:34px;">
+          <div style="font-size:52px;font-weight:900;color:#4a2f1d;letter-spacing:-1px;line-height:1.2;text-shadow:0 3px 0 rgba(255,255,255,0.75);">고양이 반장의<br>하루</div>
+          <div style="margin-top:16px;font-size:19px;color:#8a6240;font-weight:600;">아침부터 밤까지 골목을 지키는 작은 수호자</div>
+        </div>
+
+        <!-- 중앙 일러스트 메달리온 -->
+        <div style="position:relative;z-index:2;width:300px;height:300px;margin:42px auto 0;border-radius:50%;background:linear-gradient(180deg,#fffdf8 0%,#ffefd6 65%,#f2cfa0 100%);border:8px solid #fffaf0;box-shadow:0 16px 32px rgba(138,90,43,0.18);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <!-- 메달리온 속 하늘과 지붕 실루엣 -->
+          <div style="position:absolute;top:24px;right:42px;width:44px;height:44px;border-radius:50%;background:#ffd166;box-shadow:0 0 18px rgba(255,209,102,0.8);"></div>
+          <div style="position:absolute;bottom:0;left:-10px;width:150px;height:74px;background:#d69e6e;border-radius:16px 34px 0 0;"></div>
+          <div style="position:absolute;bottom:0;right:-10px;width:170px;height:90px;background:#c48758;border-radius:36px 16px 0 0;"></div>
+          <!-- 주인공 고양이와 반장 별 배지 -->
+          <div style="position:relative;z-index:3;font-size:144px;line-height:1;margin-top:18px;filter:drop-shadow(0 8px 10px rgba(74,47,29,0.18));">🐱</div>
+          <div style="position:absolute;z-index:4;bottom:56px;right:72px;width:46px;height:46px;border-radius:50%;background:#ffb703;border:3px solid #fff8e7;display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 4px 8px rgba(0,0,0,0.15);">⭐</div>
+        </div>
+
+        <!-- 장식 발바닥 & 하단 크레딧 -->
+        <div style="position:relative;z-index:2;text-align:center;margin-top:46px;">
+          <div style="font-size:24px;letter-spacing:14px;opacity:0.75;">🐾 🌼 🐾</div>
+          <div style="margin-top:20px;font-size:18px;font-weight:700;color:#7c5638;">우리가 만든 그림책</div>
+        </div>
+      </div>
+    `
+  },
+
+  // ── 2쪽: 아침 햇살 (2-3쪽 펼침면의 왼쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(180deg,#fff3cc 0%,#fffae6 52%,#fffdf5 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3728;overflow:hidden;">
+        <!-- 아침 햇살 & 구름 (오른쪽 3쪽으로 자연스럽게 이어짐) -->
+        <div style="position:absolute;top:52px;left:56px;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,#ffd452 0%,#ffb74d 72%,rgba(255,183,77,0) 100%);box-shadow:0 0 60px rgba(255,196,77,0.75);"></div>
+        <div style="position:absolute;top:92px;right:-40px;width:170px;height:52px;border-radius:999px;background:rgba(255,255,255,0.85);"></div>
+        <div style="position:absolute;top:70px;right:20px;width:90px;height:56px;border-radius:999px;background:rgba(255,255,255,0.85);"></div>
+
+        <!-- 장면 무대: 지붕과 돌담길 (오른쪽 끝까지 이어지는 담장) -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 뒤쪽 주택 지붕 -->
+          <div style="position:absolute;bottom:110px;left:42px;width:230px;height:130px;background:#f4d5b0;border-radius:12px 12px 0 0;border:3px solid #d7aa7c;">
+            <div style="position:absolute;top:-34px;left:-18px;width:266px;height:44px;background:#c96f4b;border-radius:18px 18px 4px 4px;"></div>
+            <!-- 따뜻한 창문 -->
+            <div style="position:absolute;top:36px;left:44px;width:54px;height:54px;background:#fff7d6;border:4px solid #b57b4c;border-radius:8px;"></div>
+            <div style="position:absolute;top:36px;right:44px;width:54px;height:54px;background:#fff7d6;border:4px solid #b57b4c;border-radius:8px;"></div>
+          </div>
+
+          <!-- 이어지는 골목 돌담 -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:118px;background:linear-gradient(180deg,#e7c69e 0%,#d7ae82 100%);border-top:10px solid #c5915d;"></div>
+          <!-- 담장 위 풀과 꽃 -->
+          <div style="position:absolute;bottom:116px;left:70px;font-size:38px;">🌼</div>
+          <div style="position:absolute;bottom:116px;left:118px;font-size:30px;">🌱</div>
+          <div style="position:absolute;bottom:114px;right:56px;font-size:34px;">🌷</div>
+
+          <!-- 담장 위 고양이 반장 -->
+          <div style="position:absolute;bottom:106px;left:285px;font-size:132px;line-height:1;filter:drop-shadow(0 8px 12px rgba(74,55,40,0.18));">🐱</div>
+          <div style="position:absolute;bottom:124px;left:386px;width:36px;height:36px;border-radius:50%;background:#ffb703;border:3px solid #ffffff;display:flex;align-items:center;justify-content:center;font-size:18px;">⭐</div>
+          <div style="position:absolute;bottom:238px;left:420px;font-size:38px;">✨</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,255,255,0.88);border:2px solid #f0d7b4;border-radius:24px;box-shadow:0 8px 20px rgba(168,123,72,0.08);">
+          <div style="font-size:15px;font-weight:800;color:#d07d34;letter-spacing:1.5px;margin-bottom:14px;">☀️ 아침 7시 · 골목 순찰 시작</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#433224;word-break:keep-all;">
+            아침 햇살이 골목 지붕을 노랗게 물들이면, 고양이 반장은 가장 먼저 기지개를 켜며 일어나요.
+            노란 반장 배지를 반짝이며 오늘도 동네 순찰을 나섭니다.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;left:36px;font-size:17px;font-weight:700;color:#b28d6b;">2</div>
+      </div>
+    `
+  },
+
+  // ── 3쪽: 시장 골목 (2-3쪽 펼침면의 오른쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(180deg,#fff3cc 0%,#fffae6 52%,#fffdf5 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3728;overflow:hidden;">
+        <!-- 왼쪽 2쪽에서 이어지는 구름 -->
+        <div style="position:absolute;top:92px;left:-60px;width:150px;height:52px;border-radius:999px;background:rgba(255,255,255,0.85);"></div>
+        <div style="position:absolute;top:110px;right:54px;width:140px;height:44px;border-radius:999px;background:rgba(255,255,255,0.75);"></div>
+
+        <!-- 장면 무대: 시장 천막과 이어지는 골목길 -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 시장 과일가게 천막 -->
+          <div style="position:absolute;bottom:118px;right:46px;width:340px;height:210px;background:#fff5e4;border:3px solid #deb68a;border-radius:14px 14px 0 0;">
+            <!-- 줄무늬 차양 -->
+            <div style="position:absolute;top:-24px;left:-14px;width:368px;height:54px;border-radius:16px 16px 12px 12px;background:repeating-linear-gradient(90deg,#e06d53 0px,#e06d53 36px,#fff8ec 36px,#fff8ec 72px);box-shadow:0 6px 12px rgba(0,0,0,0.1);"></div>
+            <div style="position:absolute;top:52px;left:0;right:0;text-align:center;font-size:18px;font-weight:800;color:#a8553a;letter-spacing:2px;">싱싱 과일 상회</div>
+            <div style="position:absolute;bottom:22px;left:28px;font-size:48px;">🍎</div>
+            <div style="position:absolute;bottom:22px;left:108px;font-size:48px;">🍐</div>
+            <div style="position:absolute;bottom:22px;right:108px;font-size:48px;">🍌</div>
+            <div style="position:absolute;bottom:22px;right:28px;font-size:48px;">🍊</div>
+          </div>
+
+          <!-- 왼쪽 2쪽과 높이 맞춘 골목길 바닥/담장 -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:118px;background:linear-gradient(180deg,#e7c69e 0%,#d7ae82 100%);border-top:10px solid #c5915d;"></div>
+
+          <!-- 할머니, 바구니, 굴러가는 귤, 고양이 반장 -->
+          <div style="position:absolute;bottom:98px;right:96px;font-size:112px;line-height:1;">👵</div>
+          <div style="position:absolute;bottom:84px;right:215px;font-size:74px;transform:rotate(-18deg);">🧺</div>
+          <div style="position:absolute;bottom:48px;left:265px;font-size:44px;">🍊</div>
+          <div style="position:absolute;bottom:34px;left:214px;font-size:42px;">🍊</div>
+          <div style="position:absolute;bottom:52px;left:72px;font-size:118px;line-height:1;filter:drop-shadow(0 8px 10px rgba(74,55,40,0.18));">🐱</div>
+          <div style="position:absolute;bottom:170px;left:186px;font-size:32px;">💨</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,255,255,0.88);border:2px solid #f0d7b4;border-radius:24px;box-shadow:0 8px 20px rgba(168,123,72,0.08);">
+          <div style="font-size:15px;font-weight:800;color:#d07d34;letter-spacing:1.5px;margin-bottom:14px;">🍊 오전 10시 · 북적이는 시장 골목</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#433224;word-break:keep-all;">
+            시장 골목에서 할머니의 장바구니가 기우뚱 기울었어요.
+            데굴데굴 굴러가는 귤을 반장이 날렵하게 앞발로 톡 막아 드렸지요.
+            할머니의 따뜻한 미소에 반장의 꼬리가 기분 좋게 살랑거립니다.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;right:36px;font-size:17px;font-weight:700;color:#b28d6b;">3</div>
+      </div>
+    `
+  },
+
+  // ── 4쪽: 비 오는 오후 (4-5쪽 펼침면의 왼쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(180deg,#d7e6f0 0%,#ebf3f7 52%,#f7f5ef 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2f3e4e;overflow:hidden;">
+        <!-- 비구름 & 대각선 빗방울 -->
+        <div style="position:absolute;top:36px;left:54px;width:190px;height:66px;border-radius:999px;background:#b7ccdc;"></div>
+        <div style="position:absolute;top:14px;left:108px;width:110px;height:66px;border-radius:999px;background:#b7ccdc;"></div>
+        <div style="position:absolute;top:52px;right:40px;width:160px;height:54px;border-radius:999px;background:#c6d8e5;"></div>
+
+        <!-- 빗줄기 도형 -->
+        <div style="position:absolute;top:120px;left:95px;width:4px;height:36px;border-radius:4px;background:rgba(104,148,184,0.45);transform:rotate(14deg);"></div>
+        <div style="position:absolute;top:160px;left:185px;width:4px;height:44px;border-radius:4px;background:rgba(104,148,184,0.45);transform:rotate(14deg);"></div>
+        <div style="position:absolute;top:118px;left:310px;width:4px;height:38px;border-radius:4px;background:rgba(104,148,184,0.45);transform:rotate(14deg);"></div>
+        <div style="position:absolute;top:172px;left:430px;width:4px;height:42px;border-radius:4px;background:rgba(104,148,184,0.45);transform:rotate(14deg);"></div>
+        <div style="position:absolute;top:134px;left:515px;width:4px;height:34px;border-radius:4px;background:rgba(104,148,184,0.45);transform:rotate(14deg);"></div>
+
+        <!-- 장면 무대: 따뜻한 빵집 처마 밑 -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 빵집 벽면과 따뜻한 창문 불빛 -->
+          <div style="position:absolute;bottom:108px;left:44px;width:390px;height:228px;background:#f7e4c8;border:3px solid #cfa97e;border-radius:14px 14px 0 0;">
+            <!-- 처마 지붕 -->
+            <div style="position:absolute;top:-26px;left:-18px;width:446px;height:42px;background:#8c5d3c;border-radius:14px 24px 8px 8px;box-shadow:0 8px 14px rgba(0,0,0,0.12);"></div>
+            <!-- 아늑한 노란 불빛 창문 -->
+            <div style="position:absolute;top:42px;left:36px;width:150px;height:100px;background:linear-gradient(180deg,#ffebb3,#ffd479);border:5px solid #a67249;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:48px;box-shadow:0 0 24px rgba(255,212,121,0.55);">🥐</div>
+            <div style="position:absolute;top:42px;right:36px;width:120px;height:142px;background:#c48b5c;border:4px solid #8c5d3c;border-radius:10px 10px 0 0;"></div>
+          </div>
+
+          <!-- 젖은 골목길 바닥 (5쪽으로 이어짐) -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:110px;background:linear-gradient(180deg,#b8c7d1 0%,#9fb3c1 100%);border-top:6px solid #8ea3b3;"></div>
+          <!-- 물웅덩이 -->
+          <div style="position:absolute;bottom:28px;right:24px;width:150px;height:30px;border-radius:50%;background:rgba(130,175,205,0.55);"></div>
+
+          <!-- 처마 밑 고양이 반장과 아기 강아지, 우산 -->
+          <div style="position:absolute;bottom:94px;left:156px;font-size:112px;line-height:1;">🐱</div>
+          <div style="position:absolute;bottom:90px;left:282px;font-size:88px;line-height:1;">🐶</div>
+          <div style="position:absolute;bottom:188px;left:222px;font-size:66px;transform:rotate(-8deg);">☂️</div>
+          <div style="position:absolute;bottom:186px;left:348px;font-size:28px;">💛</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,255,255,0.9);border:2px solid #c9dce8;border-radius:24px;box-shadow:0 8px 20px rgba(72,102,128,0.08);">
+          <div style="font-size:15px;font-weight:800;color:#4d7ea3;letter-spacing:1.5px;margin-bottom:14px;">☔ 오후 2시 · 갑작스러운 소나기</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#2f3e4e;word-break:keep-all;">
+            오후가 되자 후두둑 소나기가 쏟아져 내렸어요.
+            비에 젖어 떨고 있던 아기 강아지를 발견한 반장이 얼른 달려갔지요.
+            따뜻한 빵집 처마 밑으로 안내하며 포근히 곁을 지켜 주었어요.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;left:36px;font-size:17px;font-weight:700;color:#7a96ab;">4</div>
+      </div>
+    `
+  },
+
+  // ── 5쪽: 비 온 뒤 무지개 (4-5쪽 펼침면의 오른쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(180deg,#d7e6f0 0%,#eef5ee 48%,#fff7e6 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2f3e4e;overflow:hidden;">
+        <!-- 비 그친 뒤 피어오르는 무지개 아치 (CSS 도형) -->
+        <div style="position:absolute;top:72px;left:-140px;width:660px;height:660px;border-radius:50%;border:22px solid rgba(255,154,139,0.42);pointer-events:none;"></div>
+        <div style="position:absolute;top:94px;left:-118px;width:616px;height:616px;border-radius:50%;border:22px solid rgba(255,214,112,0.45);pointer-events:none;"></div>
+        <div style="position:absolute;top:116px;left:-96px;width:572px;height:572px;border-radius:50%;border:22px solid rgba(149,213,178,0.42);pointer-events:none;"></div>
+        <div style="position:absolute;top:138px;left:-74px;width:528px;height:528px;border-radius:50%;border:22px solid rgba(144,202,249,0.40);pointer-events:none;"></div>
+
+        <!-- 반짝이는 오후 햇살 -->
+        <div style="position:absolute;top:48px;right:56px;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle,#ffe066 0%,#ffca3a 70%,rgba(255,202,58,0) 100%);box-shadow:0 0 40px rgba(255,214,102,0.7);"></div>
+
+        <!-- 장면 무대: 비 개인 골목과 물웅덩이 -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 골목길 바닥 (4쪽과 높이 통일) -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:110px;background:linear-gradient(180deg,#c5d1c8 0%,#aebdb2 100%);border-top:6px solid #96a89b;"></div>
+          <!-- 반짝이는 물웅덩이 -->
+          <div style="position:absolute;bottom:24px;left:90px;width:230px;height:36px;border-radius:50%;background:rgba(144,202,249,0.5);border:2px solid rgba(255,255,255,0.6);"></div>
+
+          <!-- 화분과 초록 나무 -->
+          <div style="position:absolute;bottom:104px;right:34px;font-size:126px;line-height:1;">🌳</div>
+          <div style="position:absolute;bottom:102px;left:36px;font-size:48px;">🌼</div>
+
+          <!-- 물웅덩이 앞 아이와 고양이 반장 -->
+          <div style="position:absolute;bottom:84px;left:134px;font-size:108px;line-height:1;">🧒</div>
+          <div style="position:absolute;bottom:78px;left:286px;font-size:114px;line-height:1;filter:drop-shadow(0 8px 10px rgba(47,62,78,0.16));">🐱</div>
+          <div style="position:absolute;bottom:202px;left:244px;font-size:36px;">✨</div>
+          <div style="position:absolute;bottom:24px;left:384px;font-size:32px;opacity:0.7;">🐾</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,255,255,0.9);border:2px solid #d5e5d8;border-radius:24px;box-shadow:0 8px 20px rgba(72,102,88,0.08);">
+          <div style="font-size:15px;font-weight:800;color:#4a8c68;letter-spacing:1.5px;margin-bottom:14px;">🌈 오후 4시 · 비 갠 뒤의 웃음소리</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#2f3e4e;word-break:keep-all;">
+            잠시 뒤 비가 그치자 하늘 위로 곱게 무지개가 피어올랐어요.
+            반짝이는 물웅덩이를 껑충 뛰어넘으며 아이들과 까르르 웃었답니다.
+            촉촉한 흙내음 가득한 골목에 다시 활기가 돌기 시작했어요.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;right:36px;font-size:17px;font-weight:700;color:#729482;">5</div>
+      </div>
+    `
+  },
+
+  // ── 6쪽: 노을 지는 저녁 (6-7쪽 펼침면의 왼쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(150deg,#ffd699 0%,#f79d7e 44%,#b7728c 85%,#6b5478 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d2428;overflow:hidden;">
+        <!-- 서쪽으로 지는 커다란 저녁 해 -->
+        <div style="position:absolute;top:170px;left:64px;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,#fff2b2 0%,#ffb347 62%,rgba(255,140,66,0) 100%);box-shadow:0 0 70px rgba(255,180,90,0.8);"></div>
+
+        <!-- 노을빛 구름 -->
+        <div style="position:absolute;top:92px;left:180px;width:220px;height:40px;border-radius:999px;background:rgba(255,220,175,0.45);"></div>
+        <div style="position:absolute;top:138px;right:-30px;width:180px;height:34px;border-radius:999px;background:rgba(255,195,160,0.35);"></div>
+
+        <!-- 장면 무대: 언덕 위 큰 나무와 아기 새 -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 아래쪽 이어지는 동네 지붕 실루엣 (7쪽과 높이 연결) -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:132px;background:#432d3b;border-radius:40px 0 0 0;"></div>
+          <div style="position:absolute;bottom:92px;right:0;width:210px;height:86px;background:#362438;border-radius:26px 0 0 0;"></div>
+          <!-- 작은 불빛 창문 하나 -->
+          <div style="position:absolute;bottom:48px;right:48px;width:36px;height:36px;border-radius:6px;background:#ffd97d;box-shadow:0 0 18px rgba(255,217,125,0.75);"></div>
+
+          <!-- 큰 나무와 새 둥지 -->
+          <div style="position:absolute;bottom:100px;left:220px;font-size:190px;line-height:1;filter:drop-shadow(0 8px 16px rgba(61,36,40,0.25));">🌳</div>
+          <div style="position:absolute;bottom:238px;left:290px;font-size:50px;">🐦</div>
+          <div style="position:absolute;bottom:238px;left:344px;font-size:40px;">🐤</div>
+          <div style="position:absolute;bottom:288px;left:328px;font-size:28px;">🎵</div>
+
+          <!-- 언덕 위 고양이 반장 -->
+          <div style="position:absolute;bottom:84px;left:110px;font-size:118px;line-height:1;filter:drop-shadow(0 8px 14px rgba(35,18,28,0.35));">🐱</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,248,240,0.92);border:2px solid rgba(255,220,185,0.85);border-radius:24px;box-shadow:0 10px 24px rgba(45,22,35,0.2);">
+          <div style="font-size:15px;font-weight:800;color:#c95e42;letter-spacing:1.5px;margin-bottom:14px;">🌇 저녁 6시 · 노을빛 바람 속에서</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#402725;word-break:keep-all;">
+            골목 끝까지 주황빛 노을이 길게 드리우는 저녁 무렵이에요.
+            길을 잃었던 아기 새가 무사히 나무 둥지로 돌아가도록 도와주었지요.
+            고맙다고 지저귀는 노랫소리가 따뜻한 바람을 타고 퍼져 나갔어요.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;left:36px;font-size:17px;font-weight:700;color:rgba(255,234,215,0.85);">6</div>
+      </div>
+    `
+  },
+
+  // ── 7쪽: 별빛 밤하늘 (6-7쪽 펼침면의 오른쪽) ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(170deg,#3d365c 0%,#262a4d 45%,#181d38 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#f4efe6;overflow:hidden;">
+        <!-- 밤하늘의 둥근 달과 반짝이는 별들 -->
+        <div style="position:absolute;top:58px;right:74px;font-size:96px;line-height:1;filter:drop-shadow(0 0 24px rgba(255,230,130,0.65));">🌙</div>
+        <div style="position:absolute;top:64px;left:86px;font-size:26px;">✨</div>
+        <div style="position:absolute;top:128px;left:220px;font-size:22px;opacity:0.85;">⭐</div>
+        <div style="position:absolute;top:88px;left:340px;font-size:18px;opacity:0.75;">✨</div>
+        <div style="position:absolute;top:178px;right:200px;font-size:24px;opacity:0.9;">✨</div>
+        <!-- 작은 CSS 별 점들 -->
+        <div style="position:absolute;top:150px;left:120px;width:6px;height:6px;border-radius:50%;background:#fff3b0;box-shadow:0 0 8px #fff3b0;"></div>
+        <div style="position:absolute;top:210px;left:290px;width:5px;height:5px;border-radius:50%;background:#fff3b0;box-shadow:0 0 8px #fff3b0;"></div>
+        <div style="position:absolute;top:196px;right:96px;width:7px;height:7px;border-radius:50%;background:#fff3b0;box-shadow:0 0 10px #fff3b0;"></div>
+
+        <!-- 장면 무대: 노란 불빛이 켜진 지붕들과 고양이 반장 -->
+        <div style="position:relative;height:470px;width:600px;">
+          <!-- 6쪽에서 이어지는 동네 지붕 실루엣 -->
+          <div style="position:absolute;bottom:0;left:0;width:600px;height:132px;background:#232645;"></div>
+          <div style="position:absolute;bottom:92px;left:0;width:240px;height:86px;background:#2b2f52;border-radius:0 28px 0 0;"></div>
+          <div style="position:absolute;bottom:96px;right:42px;width:230px;height:112px;background:#2f345c;border-radius:26px 26px 0 0;"></div>
+
+          <!-- 집집마다 켜진 따뜻한 노란 창문들 -->
+          <div style="position:absolute;bottom:48px;left:54px;width:38px;height:38px;border-radius:6px;background:#ffe082;box-shadow:0 0 20px rgba(255,224,130,0.7);"></div>
+          <div style="position:absolute;bottom:48px;left:112px;width:38px;height:38px;border-radius:6px;background:#ffe082;box-shadow:0 0 20px rgba(255,224,130,0.7);"></div>
+          <div style="position:absolute;bottom:124px;right:178px;width:40px;height:44px;border-radius:6px;background:#ffe082;box-shadow:0 0 22px rgba(255,224,130,0.75);"></div>
+          <div style="position:absolute;bottom:124px;right:96px;width:40px;height:44px;border-radius:6px;background:#ffe082;box-shadow:0 0 22px rgba(255,224,130,0.75);"></div>
+          <div style="position:absolute;bottom:38px;right:290px;width:36px;height:36px;border-radius:6px;background:#ffd54f;box-shadow:0 0 18px rgba(255,213,79,0.65);"></div>
+
+          <!-- 가장 높은 지붕 위에서 골목을 내려다보는 고양이 반장 -->
+          <div style="position:absolute;bottom:196px;right:104px;font-size:118px;line-height:1;filter:drop-shadow(0 8px 16px rgba(10,12,28,0.55));">🐱</div>
+          <div style="position:absolute;bottom:286px;right:78px;font-size:32px;">💛</div>
+        </div>
+
+        <!-- 이야기 글상자 -->
+        <div style="position:relative;margin:34px 48px 0;padding:34px 36px;background:rgba(255,250,240,0.12);border:1.5px solid rgba(255,235,190,0.28);border-radius:24px;box-shadow:0 10px 24px rgba(8,10,24,0.3);">
+          <div style="font-size:15px;font-weight:800;color:#ffd97d;letter-spacing:1.5px;margin-bottom:14px;">🌙 밤 9시 · 별빛 아래 마지막 순찰</div>
+          <div style="font-size:24px;line-height:1.75;font-weight:500;color:#f6f1e7;word-break:keep-all;">
+            별빛이 소복이 내려앉고 집집마다 노란 불빛이 켜졌어요.
+            반장은 가장 높은 지붕에 앉아 골목이 평안한지 마지막으로 둘러봅니다.
+            “오늘도 모두 무사하구나!” 반장은 뿌듯한 마음으로 잠자리에 들었어요.
+          </div>
+        </div>
+
+        <!-- 쪽 번호 -->
+        <div style="position:absolute;bottom:26px;right:36px;font-size:17px;font-weight:700;color:rgba(255,238,200,0.75);">7</div>
+      </div>
+    `
+  },
+
+  // ── 8쪽: 뒤표지 ──
+  {
+    html: `
+      <div style="position:relative;width:600px;height:848px;background:linear-gradient(165deg,#f7d6ae 0%,#fde8c8 50%,#fff6e6 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3525;overflow:hidden;">
+        <!-- 동화책 안쪽 테두리 프레임 (1쪽 표지와 세트 구성) -->
+        <div style="position:absolute;inset:28px;border:3px solid #d9a875;border-radius:26px;pointer-events:none;"></div>
+        <div style="position:absolute;inset:38px;border:1.5px dashed rgba(186,127,73,0.55);border-radius:18px;pointer-events:none;"></div>
+
+        <!-- 중앙 콘텐츠 -->
+        <div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 64px;text-align:center;">
+          <!-- 잠든 고양이와 달 일러스트 -->
+          <div style="position:relative;width:190px;height:190px;border-radius:50%;background:#fffaf0;border:6px solid #e7c294;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 24px rgba(138,90,43,0.14);margin-bottom:36px;">
+            <div style="font-size:96px;line-height:1;">🐱</div>
+            <div style="position:absolute;top:16px;right:18px;font-size:36px;">💤</div>
+            <div style="position:absolute;bottom:14px;left:18px;font-size:30px;">🌙</div>
+          </div>
+
+          <div style="font-size:32px;font-weight:900;color:#4a2f1d;margin-bottom:20px;">고양이 반장의 하루 · 끝</div>
+
+          <div style="font-size:21px;line-height:1.8;color:#725238;font-weight:500;word-break:keep-all;margin-bottom:48px;">
+            내일 아침 해가 떠오르면,<br>
+            고양이 반장은 또다시 노란 배지를 반짝이며<br>
+            우리 동네 골목을 지켜 줄 거예요.
+          </div>
+
+          <!-- 발바닥 구분선 -->
+          <div style="font-size:22px;letter-spacing:12px;opacity:0.7;margin-bottom:44px;">🐾 🐾 🐾</div>
+
+          <!-- 동화책 뒷면 바코드 모양 장식 & 크레딧 -->
+          <div style="background:#fffdf8;border:1.5px solid #e2c097;border-radius:14px;padding:16px 26px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+            <div style="width:140px;height:36px;background:repeating-linear-gradient(90deg,#4a3525 0px,#4a3525 3px,transparent 3px,transparent 6px,#4a3525 6px,#4a3525 8px,transparent 8px,transparent 12px,#4a3525 12px,#4a3525 16px,transparent 16px,transparent 19px);opacity:0.75;"></div>
+            <div style="font-size:14px;font-weight:700;color:#8a6240;letter-spacing:1px;">우리가 만든 그림책 · 총 8쪽</div>
+          </div>
+        </div>
+      </div>
+    `
+  }
+];
+
+// 추가 기능 자리: 책이 준비되면 실행돼요.
+// 쓸 수 있는 것: BOOKAPI.goNext(), BOOKAPI.goPrev(), BOOKAPI.goTo(쪽), BOOKAPI.total,
+//               window.onPageChange = (지금쪽) => { ... }
+function extras(){
+}
+// 🔒 ===== 여기부터는 바꾸지 마세요 (우리 플립북 기본 틀) =====
+
+let PAGES = [];
+const $id = id => document.getElementById(id);
+document.title = BOOK.title;
+$id('hdr-sub').textContent = BOOK.sub;
+$id('hdr-title').textContent = BOOK.title;
+if (BOOK.back) { const b = $id('back-link'); b.href = BOOK.back; b.textContent = '← ' + BOOK.backLabel; b.style.display = 'flex'; }
+
+const SAMPLE = [
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#fdf6ec,#f3e6d3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:120px">🐱</div><div style="font-size:44px;font-weight:800">고양이 반장의 하루</div><div style="font-size:20px;color:#8a7560">예시 그림책</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#fffaf2;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌅</div><div style="font-size:28px;line-height:1.75">아침 해가 골목을 비추면<br>고양이 반장은 제일 먼저<br>순찰을 나서요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#f4f8ff;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#25303a"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🧺</div><div style="font-size:28px;line-height:1.75">시장 할머니의 바구니가<br>기우뚱! 반장이 꼬리로<br>살짝 받쳐 드렸어요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#eef6f1;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#24352c"><div style="font-size:150px;text-align:center;margin:40px 0 50px">☔</div><div style="font-size:28px;line-height:1.75">비가 오는 오후에는<br>처마 밑에서 아이들과<br>빗소리를 들었지요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#1f2540;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#f3eee4"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌙</div><div style="font-size:28px;line-height:1.75">별이 뜨면 반장은<br>지붕 위에서 골목을<br>한 번 더 둘러봐요.</div></div>'},
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#f3e6d3,#fdf6ec);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:30px;font-weight:800">끝</div><div style="font-size:18px;color:#8a7560">우리 플립북 기본 틀 예시</div></div>'}
+];
+
+function setProg(msg){ $id('start-prog').textContent = msg || ''; }
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function pdfToPages(buf){
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const list = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    setProg(`책을 펼치는 중… ${i} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1.8 });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    list.push({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
+  }
+  return list;
+}
+function loadImage(url){ return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; }); }
+async function photosToPages(urls){
+  const W = 1000, H = 1414, pad = 56, list = [];
+  for (let i = 0; i < urls.length; i++) {
+    setProg(`사진을 책에 붙이는 중… ${i + 1} / ${urls.length}장`);
+    const im = await loadImage(urls[i]);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const k = Math.min((W - pad * 2) / im.naturalWidth, (H - pad * 2) / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    list.push({ src: c.toDataURL('image/jpeg', 0.82), w: W, h: H });
+  }
+  return list;
+}
+function showPanel(){ $id('start-panel').classList.remove('book-hidden'); }
+async function openPdfFile(file){
+  try { setProg('PDF를 여는 중…'); PAGES = await pdfToPages(await file.arrayBuffer()); startBook(); }
+  catch (e) { setProg('PDF를 열지 못했어요. 다른 파일로 해 보세요.'); }
+}
+async function openPhotoFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  try { PAGES = await photosToPages(imgs.map(f => URL.createObjectURL(f))); startBook(); }
+  catch (e) { setProg('사진을 불러오지 못했어요.'); }
+}
+$id('pick-pdf').addEventListener('click', () => $id('file-pdf').click());
+$id('pick-photos').addEventListener('click', () => $id('file-photos').click());
+$id('pick-sample').addEventListener('click', () => { PAGES = SAMPLE.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); startBook(); });
+$id('file-pdf').addEventListener('change', e => { if (e.target.files[0]) openPdfFile(e.target.files[0]); });
+$id('file-photos').addEventListener('change', e => openPhotoFiles(e.target.files));
+const panelEl = $id('start-panel');
+panelEl.addEventListener('dragover', e => { e.preventDefault(); panelEl.classList.add('drag'); });
+panelEl.addEventListener('dragleave', () => panelEl.classList.remove('drag'));
+panelEl.addEventListener('drop', e => {
+  e.preventDefault(); panelEl.classList.remove('drag');
+  const fs = [...e.dataTransfer.files];
+  const pdf = fs.find(f => f.type === 'application/pdf');
+  if (pdf) openPdfFile(pdf); else openPhotoFiles(fs);
+});
+
+async function boot(){
+  if (PAGES_HTML.length) { PAGES = PAGES_HTML.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); return startBook(); }
+  if (location.protocol.startsWith('http')) {
+    if (BOOK.photos.length) { try { PAGES = await photosToPages(BOOK.photos); return startBook(); } catch (e) {} }
+    if (BOOK.pdf) {
+      try { const r = await fetch(BOOK.pdf); if (r.ok) { setProg('PDF를 여는 중…'); showPanel(); PAGES = await pdfToPages(await r.arrayBuffer()); return startBook(); } } catch (e) {}
+    }
+  }
+  setProg(''); showPanel();
+}
+
+function startBook(){
+  ['start-panel'].forEach(id => $id(id).classList.add('book-hidden'));
+  ['zoom-viewport', 'controls', 'hint'].forEach(id => $id(id).classList.remove('book-hidden'));
+const TOTAL = PAGES.length;
+const AR_SINGLE = PAGES[0].w / PAGES[0].h;
+const AR_SPREAD = AR_SINGLE * 2;
+function pageSrc(n){ return PAGES[n-1].src; }
+
+const viewport = document.getElementById('zoom-viewport');
+const stageEl = document.getElementById('stage');
+const slotCover = document.getElementById('slot-cover');
+const slotLeft = document.getElementById('slot-left');
+const slotRight = document.getElementById('slot-right');
+const leaf = document.getElementById('flip-leaf');
+const leafFront = document.getElementById('leaf-front');
+const leafBack = document.getElementById('leaf-back');
+const shadeEl = document.getElementById('flip-shade');
+const spineEl = document.getElementById('spine-shadow');
+const pageCountEl = document.getElementById('page-count');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+let mode='cover', leftNum=0, rightNum=0, flipping=false;
+
+function updateUI(){
+  if(mode==='cover'){
+    slotCover.style.display='block';
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    paint(slotCover,1);
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    pageCountEl.textContent = `표지 1 / ${TOTAL}`;
+    spineEl.classList.remove('on');
+    btnPrev.disabled=true;
+    btnNext.disabled = TOTAL<2;
+  } else {
+    slotCover.style.display='none';
+    slotLeft.style.display='block';
+    slotRight.style.display='block';
+    paint(slotLeft,leftNum);
+    if(rightNum<=TOTAL){
+      slotRight.style.visibility='visible';
+      paint(slotRight,rightNum);
+      pageCountEl.textContent = `${leftNum} - ${rightNum} / ${TOTAL}`;
+    } else {
+      slotRight.style.visibility='hidden';
+      pageCountEl.textContent = `${leftNum} / ${TOTAL}`;
+    }
+    viewport.style.setProperty('--ar', AR_SPREAD);
+    spineEl.classList.add('on');
+    btnPrev.disabled=false;
+    btnNext.disabled = rightNum>=TOTAL;
+  }
+  layoutZoomedStage();
+  fitAll();
+  if (typeof window.onPageChange === 'function') { try { window.onPageChange(mode === 'cover' ? 1 : leftNum); } catch (e) {} }
+}
+
+function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+function animateLeaf(cfg, onDone){
+  flipping = true;
+  leaf.style.left = cfg.left;
+  leaf.style.width = cfg.width;
+  leaf.style.transformOrigin = cfg.origin;
+  paint(leafFront,cfg.front);
+  paint(leafBack,cfg.back);
+  shadeEl.style.left = cfg.left;
+  shadeEl.style.width = cfg.width;
+  shadeEl.style.background = cfg.shadeDir==='right'
+    ? 'linear-gradient(to right, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)'
+    : 'linear-gradient(to left, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)';
+  leaf.style.display='block';
+  leaf.style.transform = `rotateY(${cfg.fromDeg}deg)`;
+  const duration=620;
+  const start=performance.now();
+  const span=cfg.toDeg-cfg.fromDeg;
+  function step(now){
+    const t=Math.min(1,(now-start)/duration);
+    const eased=easeInOutCubic(t);
+    const angle=cfg.fromDeg+span*eased;
+    const lift=Math.sin(t*Math.PI)*7;
+    leaf.style.transform = `rotateY(${angle}deg) translateY(${-lift}px)`;
+    shadeEl.style.opacity = Math.sin(Math.min(1,t)*Math.PI)*0.5;
+    if(t<1){ requestAnimationFrame(step); }
+    else {
+      leaf.style.display='none';
+      shadeEl.style.opacity=0;
+      flipping=false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function goNext(){
+  if(flipping) return;
+  if(mode==='cover'){
+    if(TOTAL<2) return;
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:0,toDeg:-180,
+      front:1,back:2,shadeDir:'right'},
+      ()=>{ mode='spread'; leftNum=2; rightNum=3; updateUI(); });
+    return;
+  }
+  if(rightNum>=TOTAL) return;
+  const N=leftNum;
+  const newRight=N+3;
+  if(newRight<=TOTAL){
+    slotRight.style.visibility='visible';
+    paint(slotRight,newRight);
+  } else {
+    slotRight.style.visibility='hidden';
+  }
+  animateLeaf({left:'50%',width:'50%',origin:'left center',fromDeg:0,toDeg:-180,
+    front:N+1,back:N+2,shadeDir:'right'},
+    ()=>{ leftNum=N+2; rightNum=N+3; updateUI(); });
+}
+
+function goPrev(){
+  if(flipping) return;
+  if(mode==='cover') return;
+  if(leftNum<=2){
+    viewport.style.transition='none';
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    void viewport.offsetWidth;
+    viewport.style.transition='';
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:-180,toDeg:0,
+      front:1,back:2,shadeDir:'left'},
+      ()=>{ mode='cover'; updateUI(); });
+    return;
+  }
+  const N=leftNum;
+  paint(slotLeft,N-2);
+  animateLeaf({left:'0%',width:'50%',origin:'right center',fromDeg:0,toDeg:180,
+    front:N,back:N-1,shadeDir:'left'},
+    ()=>{ leftNum=N-2; rightNum=N-1; updateUI(); });
+}
+
+document.getElementById('btn-prev').addEventListener('click', goPrev);
+document.getElementById('btn-next').addEventListener('click', goNext);
+let dragMoved=false;
+document.getElementById('zone-prev').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goPrev(); });
+document.getElementById('zone-next').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goNext(); });
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') goNext();
+  if(e.key==='ArrowLeft') goPrev();
+  if(e.key==='+'||e.key==='=') setScale(scale+0.25);
+  if(e.key==='-') setScale(scale-0.25);
+  if(e.key==='0') setScale(1);
+  if(e.key==='Escape') setScale(1);
+});
+
+// ── 확대/축소 & 드래그 이동 ──
+const zoomPct = document.getElementById('zoom-pct');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const MIN_SCALE=1, MAX_SCALE=3.5;
+let scale=1, panX=0, panY=0;
+
+function applyTransform(){
+  stageEl.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomPct.textContent = Math.round(scale*100)+'%';
+}
+function clampPan(){
+  const w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+  const boundX = Math.max(0, (w*scale - w)/2);
+  const boundY = Math.max(0, (h*scale - h)/2);
+  panX = Math.max(-boundX, Math.min(boundX, panX));
+  panY = Math.max(-boundY, Math.min(boundY, panY));
+}
+function layoutZoomedStage(){
+  const isZoomed = viewport.classList.contains('zoomed');
+  if(!isZoomed){ stageEl.style.width=''; stageEl.style.height=''; return; }
+  const ar = (mode==='cover') ? AR_SINGLE : AR_SPREAD;
+  const pad = 104;
+  const availW = Math.max(200, window.innerWidth - pad);
+  const availH = Math.max(200, window.innerHeight - pad);
+  let w = availH*ar, h = availH;
+  if(w>availW){ w=availW; h=availW/ar; }
+  stageEl.style.width = w+'px';
+  stageEl.style.height = h+'px';
+  fitAll();
+}
+function updateZoomedState(){
+  const isZoomed = scale > 1.001;
+  viewport.classList.toggle('zoomed', isZoomed);
+  document.body.classList.toggle('is-zoomed', isZoomed);
+  layoutZoomedStage();
+  fitAll();
+}
+window.addEventListener('resize', layoutZoomedStage);
+function setScale(next){
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+  if(scale===1){ panX=0; panY=0; }
+  clampPan();
+  applyTransform();
+  updateZoomedState();
+}
+
+btnZoomIn.addEventListener('click', ()=>setScale(scale+0.25));
+document.getElementById('zoom-exit').addEventListener('click', ()=>setScale(1));
+viewport.addEventListener('click', e=>{ if(e.target===viewport && scale>1) setScale(1); });
+btnZoomOut.addEventListener('click', ()=>setScale(scale-0.25));
+zoomPct.addEventListener('click', ()=>setScale(1));
+
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  setScale(scale + (e.deltaY<0 ? 0.15 : -0.15));
+}, {passive:false});
+
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+function dragStart(x,y){
+  if(scale<=1) return;
+  dragging=true; dragMoved=false;
+  dragStartX=x; dragStartY=y; panStartX=panX; panStartY=panY;
+  stageEl.classList.add('dragging');
+}
+function dragMoveTo(x,y){
+  if(!dragging) return;
+  const dx=x-dragStartX, dy=y-dragStartY;
+  if(Math.abs(dx)+Math.abs(dy)>4) dragMoved=true;
+  panX=panStartX+dx; panY=panStartY+dy;
+  clampPan(); applyTransform();
+}
+function dragEnd(){ dragging=false; stageEl.classList.remove('dragging'); }
+
+viewport.addEventListener('mousedown', e=>dragStart(e.clientX,e.clientY));
+window.addEventListener('mousemove', e=>dragMoveTo(e.clientX,e.clientY));
+window.addEventListener('mouseup', dragEnd);
+
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+let pinchStartDist=0, pinchStartScale=1;
+viewport.addEventListener('touchstart', e=>{
+  if(e.touches.length===2){
+    pinchStartDist=touchDist(e.touches);
+    pinchStartScale=scale;
+    dragging=false;
+  } else if(e.touches.length===1){
+    dragStart(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchmove', e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    setScale(pinchStartScale*(touchDist(e.touches)/pinchStartDist));
+  } else if(e.touches.length===1 && dragging){
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchend', dragEnd);
+
+layoutZoomedStage();
+
+  // ── 기본 틀 추가분: 글/그림 쪽 맞추기 · 바로 가기 · 밀어서 넘기기 ──
+  window.addEventListener('resize', fitAll);
+  viewport.addEventListener('transitionend', fitAll);
+  function goTo(n){
+    if (flipping) return;
+    n = Math.max(1, Math.min(TOTAL, n | 0));
+    if (n === 1) { mode = 'cover'; }
+    else { mode = 'spread'; leftNum = (n % 2 === 0) ? n : n - 1; rightNum = leftNum + 1; }
+    updateUI();
+  }
+  let swipeX = null, swipeY = 0;
+  viewport.addEventListener('touchstart', e => { if (scale <= 1 && e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } else swipeX = null; }, { passive: true });
+  viewport.addEventListener('touchend', e => {
+    if (swipeX === null || scale > 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+    swipeX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dragMoved = true; setTimeout(() => { dragMoved = false; }, 400); dx < 0 ? goNext() : goPrev(); }
+  });
+  window.BOOKAPI = { goNext, goPrev, goTo, get total(){ return TOTAL; } };
+  try { extras(); } catch (e) { console.error(e); }
+  updateUI();
+}
+
+function paint(el, n){
+  const p = PAGES[n - 1];
+  if (!p) { el.style.backgroundImage = 'none'; el.innerHTML = ''; return; }
+  if (p.src) { el.innerHTML = ''; el.style.backgroundImage = `url(${p.src})`; return; }
+  el.style.backgroundImage = 'none';
+  el.innerHTML = `<div class="pg-html" style="width:${BOOK.pageW}px;height:${BOOK.pageH}px">${p.html}</div>`;
+  fitOne(el.firstElementChild);
+}
+function fitOne(inner){
+  const st = document.getElementById('stage');
+  const k = (st.offsetHeight || 560) / BOOK.pageH;
+  inner.style.transform = `scale(${k})`;
+}
+function fitAll(){ document.querySelectorAll('#stage .pg-html').forEach(fitOne); }
+
+boot();
+</script>
+</body>
+</html>
